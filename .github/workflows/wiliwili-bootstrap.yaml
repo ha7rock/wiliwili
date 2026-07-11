@@ -1,0 +1,230 @@
+name: Bootstrap wiliwili tvos branch
+
+# WP11 第一阶段：在 ha7rock/wiliwili 上把补丁栈固化为真实提交历史。
+#
+# 从 yoga 分支 HEAD 建 tvos 分支（补丁栈在当前 yoga 上可干净应用，与 ci-repo
+# build-tvos.yaml 一致），依序把 0002/0003/0005/0007/0009 五个补丁各变成一个
+# 规范 commit（每补丁一 commit，保留演进语义），再追加一个 submodule commit：
+# 把 .gitmodules 的 borealis url 改指 ha7rock/borealis，并把 library/borealis
+# gitlink 更新为输入的 borealis_tvos_sha（该 commit 已含 0004/0006）。
+#
+# 依赖：先跑 borealis-bootstrap.yaml，取其 job summary 的 tvos HEAD SHA 作输入。
+#
+# 唯一可行写入通道：本 fork 内 Actions 的 GITHUB_TOKEN（contents:write）。
+# 幂等：tvos 分支已存在时 fail-fast，提示删除后重跑。
+
+on:
+  workflow_dispatch:
+    inputs:
+      borealis_tvos_sha:
+        description: 'ha7rock/borealis tvos branch head SHA (from borealis-bootstrap job summary)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  WILIWILI_REF: yoga
+  BOREALIS_FORK_URL: https://github.com/ha7rock/borealis.git
+  PATCH_BASE: https://raw.githubusercontent.com/ha7rock/wiliwili-tvos-ci/main/patches
+  TVOS_BRANCH: tvos
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout wiliwili fork (yoga, full history)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.WILIWILI_REF }}
+          fetch-depth: 0
+
+      - name: Validate input SHA
+        run: |
+          set -euo pipefail
+          SHA="${{ github.event.inputs.borealis_tvos_sha }}"
+          if ! echo "${SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "ERROR: borealis_tvos_sha must be a full 40-hex commit SHA, got: '${SHA}'" >&2
+            exit 1
+          fi
+          echo "input borealis_tvos_sha OK: ${SHA}"
+
+      - name: Guard - tvos branch must not exist yet
+        run: |
+          set -euo pipefail
+          if [ -n "$(git ls-remote --heads origin "${TVOS_BRANCH}")" ]; then
+            echo "ERROR: origin/${TVOS_BRANCH} already exists." >&2
+            echo "This bootstrap is one-shot. Delete the remote branch and re-run if you intend to rebuild it:" >&2
+            echo "  git push origin --delete ${TVOS_BRANCH}" >&2
+            exit 1
+          fi
+          echo "OK: origin/${TVOS_BRANCH} does not exist; proceeding."
+
+      - name: Create tvos branch from yoga HEAD
+        run: |
+          set -euo pipefail
+          git checkout -b "${TVOS_BRANCH}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Apply 0002 - enable compilable tvOS target (WP3)
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-all-errors \
+            -o /tmp/0002.patch "${PATCH_BASE}/0002-wiliwili-tvos.patch"
+          git apply --check /tmp/0002.patch
+          git apply /tmp/0002.patch
+          git add -A
+          git commit -F - <<'MSG'
+          tvos: enable compilable tvOS Xcode target (WP3)
+
+          Extend iOS-conditioned CMake and source paths to PLATFORM_TVOS/TVOS: framework
+          links (CoreMedia/CoreText/VideoToolbox), split ios_bundle into IOS/TVOS 5-arg
+          branches, add scripts/ios/tvOSBundleInfo.plist.in, SDL_main entry, GLES default
+          framebuffer, config_helper sandbox/window/hwdec paths, disable OpenCC, and hide
+          the quit-app / OpenCC settings. Uses an explicit TVOS macro (never defines IOS,
+          which would wrongly enable UIDevice battery APIs) so iOS/macOS/Switch/PS4/PSV/
+          Windows build paths stay unchanged.
+
+          Squashed from ci-repo patch 0002-wiliwili-tvos.patch (base yoga 88e5876).
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "0002 committed: $(git rev-parse HEAD)"
+
+      - name: Apply 0003 - gamepad/OSD input defaults (WP5)
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-all-errors \
+            -o /tmp/0003.patch "${PATCH_BASE}/0003-wiliwili-tvos-input.patch"
+          git apply --check /tmp/0003.patch
+          git apply /tmp/0003.patch
+          git add -A
+          git commit -F - <<'MSG'
+          tvos: gamepad OSD input defaults (WP5)
+
+          config_helper: on tvOS default player_auto_fullscreen and player_osd_tv_mode to
+          1, so playback enters the fullscreen player immediately and the D-pad drives
+          seek / play-pause / OSD per the WP1 playback mapping without inventing new UI.
+          Stacks on 0002; TVOS-guarded.
+
+          Squashed from ci-repo patch 0003-wiliwili-tvos-input.patch.
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "0003 committed: $(git rev-parse HEAD)"
+
+      - name: Apply 0005 - render throttle (WP6)
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-all-errors \
+            -o /tmp/0005.patch "${PATCH_BASE}/0005-wiliwili-render-throttle.patch"
+          git apply --check /tmp/0005.patch
+          git apply /tmp/0005.patch
+          git add -A
+          git commit -F - <<'MSG'
+          tvos: default 60fps render throttle, keep vsync (WP6)
+
+          config_helper::load: on tvOS default LIMITED_FPS to 60 (reusing borealis'
+          existing high-precision sleep limiter) and keep swapInterval=1. Fixes the
+          simulator main-loop busy-spin (the GLES->Metal translation layer never blocks on
+          SDL_GL_SwapWindow) that pinned CPU at ~100%. On device vsync usually holds, so
+          the 60fps cap only takes the min and adds no overhead. Stacks on 0002/0003;
+          TVOS-guarded and user-overridable.
+
+          Squashed from ci-repo patch 0005-wiliwili-render-throttle.patch.
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "0005 committed: $(git rev-parse HEAD)"
+
+      - name: Apply 0007 - resilience + crash guard (WP8 Bug B)
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-all-errors \
+            -o /tmp/0007.patch "${PATCH_BASE}/0007-wiliwili-tvos-resilience.patch"
+          git apply --check /tmp/0007.patch
+          git apply /tmp/0007.patch
+          git add -A
+          git commit -F - <<'MSG'
+          tvos: config atomic write + crash-guard self-heal (WP8 Bug B)
+
+          config_helper: write config atomically (temp file + rename) and add a crash
+          marker cleared by clearCrashGuard() once MainActivity has built (invoked from
+          main.cpp). A launch that crashed before reaching home resets settings while
+          preserving login, recovering from the tvOS crash-loop black screen. Stacks on
+          0002/0003/0005; TVOS-guarded.
+
+          Squashed from ci-repo patch 0007-wiliwili-tvos-resilience.patch.
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "0007 committed: $(git rev-parse HEAD)"
+
+      - name: Apply 0009 - quitApp no-op (WP10)
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-all-errors \
+            -o /tmp/0009.patch "${PATCH_BASE}/0009-wiliwili-tvos-quitapp-noop.patch"
+          git apply --check /tmp/0009.patch
+          git apply /tmp/0009.patch
+          git add -A
+          git commit -F - <<'MSG'
+          tvos: quitApp no-op with toast (WP10)
+
+          DialogHelper::quitApp short-circuits on tvOS: settings are already saved, so it
+          only toasts "applies next launch" instead of the dead "OK does nothing" dialog
+          left behind after 0002. tvOS forbids app-initiated quit/restart (Apple HIG) and
+          quit() would white-screen (see borealis 0006). Stacks on 0002/0003/0005/0007;
+          TVOS-guarded.
+
+          Squashed from ci-repo patch 0009-wiliwili-tvos-quitapp-noop.patch.
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "0009 committed: $(git rev-parse HEAD)"
+
+      - name: Repoint borealis submodule to ha7rock fork tvos commit (WP11)
+        run: |
+          set -euo pipefail
+          SHA="${{ github.event.inputs.borealis_tvos_sha }}"
+          # 1) 初始化 library/borealis（当前 gitlink = pinned 5f08b28，url 仍是上游）。
+          #    其余子模块不初始化以省时间。
+          git submodule update --init library/borealis
+          # 2) 改 .gitmodules 的 borealis url -> ha7rock fork，并 sync 到 .git/config。
+          git config -f .gitmodules submodule.library/borealis.url "${BOREALIS_FORK_URL}"
+          git submodule sync library/borealis
+          # 3) 进入子模块，fetch fork 上的 tvos commit 并 checkout（detached）。
+          git -C library/borealis remote set-url origin "${BOREALIS_FORK_URL}"
+          git -C library/borealis fetch origin "${SHA}"
+          git -C library/borealis checkout "${SHA}"
+          git -C library/borealis rev-parse HEAD
+          # 4) 回父仓，一并提交 .gitmodules 改动与 gitlink 更新。
+          git add .gitmodules library/borealis
+          git commit -F - <<MSG
+          tvos: point borealis submodule at ha7rock/borealis tvos (WP11)
+
+          Repoint the .gitmodules borealis url to the ha7rock fork and update the
+          library/borealis gitlink to the tvos-branch commit ${SHA}, which already carries
+          patches 0004/0006. The tree now builds from real fork history instead of the
+          ci-repo CI-time patch stacking.
+
+          Co-authored-by: wiliwili-tvos-ci <noreply@github.com>
+          MSG
+          echo "submodule commit: $(git rev-parse HEAD)"
+
+      - name: Push tvos branch
+        run: |
+          set -euo pipefail
+          git push origin "${TVOS_BRANCH}"
+
+      - name: Report tvos HEAD SHA
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          SUB_SHA="$(git -C library/borealis rev-parse HEAD)"
+          echo "wiliwili tvos HEAD = ${HEAD_SHA}"
+          {
+            echo "## wiliwili tvos bootstrap complete"
+            echo ""
+            echo "| ref | sha |"
+            echo "| --- | --- |"
+            echo "| wiliwili \`${TVOS_BRANCH}\` HEAD | \`${HEAD_SHA}\` |"
+            echo "| borealis submodule gitlink | \`${SUB_SHA}\` |"
+          } >> "${GITHUB_STEP_SUMMARY}"
