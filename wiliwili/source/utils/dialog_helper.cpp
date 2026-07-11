@@ -34,7 +34,7 @@ bool DialogHelper::checkLogin() {
 void DialogHelper::quitApp(bool restart) {
     auto dialog = new brls::Dialog("wiliwili/setting/quit_hint"_i18n);
     dialog->addButton("hints/ok"_i18n, [restart]() {
-#ifndef IOS
+#if !defined(IOS) && !defined(TVOS)
         brls::Box* container = new brls::Box();
         container->setJustifyContent(brls::JustifyContent::CENTER);
         container->setAlignItems(brls::AlignItems::CENTER);
@@ -48,7 +48,7 @@ void DialogHelper::quitApp(bool restart) {
         brls::Application::pushActivity(new brls::Activity(container), brls::TransitionAnimation::NONE);
         brls::Application::getPlatform()->exitToHomeMode(!restart);
         brls::Application::quit();
-#endif /* IOS */
+#endif /* IOS || TVOS */
     });
     dialog->setCancelable(false);
     dialog->open();

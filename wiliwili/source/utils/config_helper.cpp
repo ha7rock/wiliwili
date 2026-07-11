@@ -2,7 +2,7 @@
 // Created by fang on 2022/7/10.
 //
 
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #include <CoreFoundation/CoreFoundation.h>
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
 #include <unistd.h>
@@ -172,7 +172,7 @@ std::unordered_map<SettingItem, ProgramOption> ProgramConfig::SETTING_MAP = {
     /// bool
     {SettingItem::APP_SWAP_ABXY, {"app_swap_abxy", {}, {}, 0}},
     {SettingItem::GAMEPAD_VIBRATION, {"gamepad_vibration", {}, {}, 1}},
-#if defined(IOS) || defined(__PSV__)
+#if defined(IOS) || defined(TVOS) || defined(__PSV__)
     {SettingItem::HIDE_BOTTOM_BAR, {"hide_bottom_bar", {}, {}, 1}},
 #else
     {SettingItem::HIDE_BOTTOM_BAR, {"hide_bottom_bar", {}, {}, 0}},
@@ -192,7 +192,7 @@ std::unordered_map<SettingItem, ProgramOption> ProgramConfig::SETTING_MAP = {
     {SettingItem::PLAYER_HIGHLIGHT_BAR, {"player_highlight_bar", {}, {}, 0}},
     {SettingItem::PLAYER_SKIP_OPENING_CREDITS, {"player_skip_opening_credits", {}, {}, 1}},
     {SettingItem::PLAYER_LOW_QUALITY, {"player_low_quality", {}, {}, 1}},
-#if defined(IOS) || defined(__PSV__) || defined(__SWITCH__)
+#if defined(IOS) || defined(TVOS) || defined(__PSV__) || defined(__SWITCH__)
     {SettingItem::PLAYER_HWDEC, {"player_hwdec", {}, {}, 1}},
 #else
     {SettingItem::PLAYER_HWDEC, {"player_hwdec", {}, {}, 0}},
@@ -515,7 +515,7 @@ void ProgramConfig::load() {
     }
 
     // 初始化自定义手柄按键映射
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
     brls::DesktopPlatform::GAMEPAD_DB = getConfigDir() + "/gamecontrollerdb.txt";
 #endif
@@ -691,7 +691,7 @@ void ProgramConfig::load() {
         brls::Platform::APP_LOCALE_DEFAULT = brls::LOCALE_ZH_HANS;
 #endif
     }
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
     // 初始化上一次窗口位置
     loadHomeWindowState();
@@ -790,7 +790,7 @@ void ProgramConfig::load() {
         MPVCore::VIDEO_VOLUME = getSettingItem(SettingItem::PLAYER_VOLUME, 100);
 
         // 设置窗口最小尺寸
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
         int minWidth  = getIntOption(SettingItem::MINIMUM_WINDOW_WIDTH);
         int minHeight = getIntOption(SettingItem::MINIMUM_WINDOW_HEIGHT);
@@ -821,7 +821,7 @@ void ProgramConfig::load() {
         });
     });
 
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
     // 窗口将要关闭时, 保存窗口状态配置
     brls::Application::getExitEvent()->subscribe([this]() { saveHomeWindowState(); });
@@ -1135,7 +1135,7 @@ std::string ProgramConfig::getConfigDir() {
     return "/data/wiliwili";
 #elif defined(__PSV__)
     return "ux0:/data/wiliwili";
-#elif defined(IOS)
+#elif defined(IOS) || defined(TVOS)
     CFURLRef homeURL = CFCopyHomeDirectoryURL();
     if (homeURL != nullptr) {
         char buffer[PATH_MAX];
@@ -1183,7 +1183,7 @@ void ProgramConfig::exit(char* argv[]) {
 #ifdef _WIN32
     WSACleanup();
 #endif
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
 #elif defined(PS4)
 #elif __PSV__
 #elif defined(__APPLE__) || defined(__linux__) || defined(_WIN32)

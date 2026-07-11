@@ -143,7 +143,7 @@ else ()
     list(APPEND APP_PLATFORM_INCLUDE ${MPV_INCLUDE_DIRS})
     list(APPEND APP_PLATFORM_LIB ${MPV_STATIC_LIBRARIES})
     link_directories(${MPV_LIBRARY_DIRS})
-    if (PLATFORM_IOS)
+    if (PLATFORM_IOS OR PLATFORM_TVOS)
         list(APPEND APP_PLATFORM_LIB "-framework CoreMedia -framework CoreText -framework VideoToolbox")
     endif ()
 
@@ -249,11 +249,19 @@ if (PLATFORM_DESKTOP)
                 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/linux/${PACKAGE_NAME}.desktop")
     endif ()
 elseif (PLATFORM_IOS)
+    # ios_bundle() 定义为 5 参 (storyboard assets plist name version)，此处按 iOS 分支传参
     ios_bundle(
-            "${CMAKE_CURRENT_SOURCE_DIR}/library/borealis/demo/ios/tvos/Splash.storyboard"
             "${CMAKE_CURRENT_SOURCE_DIR}/library/borealis/demo/ios/iphoneos/Splash.storyboard"
             "${CMAKE_CURRENT_SOURCE_DIR}/library/borealis/demo/ios/Images.xcassets"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/ios/iOSBundleInfo.plist.in"
+            "wiliwili"
+            "${APP_VERSION}")
+elseif (PLATFORM_TVOS)
+    # tvOS 分支：使用 tvos 版 Splash.storyboard 与 tvOS 专用 Info.plist
+    ios_bundle(
+            "${CMAKE_CURRENT_SOURCE_DIR}/library/borealis/demo/ios/tvos/Splash.storyboard"
+            "${CMAKE_CURRENT_SOURCE_DIR}/library/borealis/demo/ios/Images.xcassets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/ios/tvOSBundleInfo.plist.in"
             "wiliwili"
             "${APP_VERSION}")
 elseif (PLATFORM_PSV)

@@ -33,7 +33,7 @@ APPVersion::APPVersion() {
 std::string APPVersion::getVersionStr() { return fmt::format("{}.{}.{}", major, minor, revision); }
 
 std::string APPVersion::getPlatform() {
-#ifdef IOS
+#if defined(IOS) || defined(TVOS)
     return "iOS";
 #elif defined(__APPLE__)
     return "macOS";

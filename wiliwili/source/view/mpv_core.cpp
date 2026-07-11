@@ -595,7 +595,7 @@ void MPVCore::uninitializeVideo() {
 void MPVCore::initializeVideo() {
 #if defined(BOREALIS_USE_OPENGL) && !defined(MPV_SW_RENDER)
     // Get default framebuffer
-#if defined(IOS)
+#if defined(IOS) || defined(TVOS)
     // SDL: OpenGL ES on iOS doesn't use the traditional system-framebuffer setup provided in other operating systems.
     default_framebuffer = 1;
 #else
