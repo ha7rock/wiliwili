@@ -256,6 +256,11 @@ public:
 
     void init();
 
+    /**
+     * WP8 Bug B: 主界面成功加载后清除崩溃 marker(tvOS 崩溃黑屏自愈)。
+     */
+    void clearCrashGuard();
+
     std::string getConfigDir();
 
     std::string getHomePath();

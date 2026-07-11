@@ -57,6 +57,10 @@ int main(int argc, char* argv[]) {
 
     if (brls::Application::getPlatform()->isApplicationMode()) {
         Intent::openMain();
+#if defined(TVOS)
+        // WP8 Bug B: 主界面(MainActivity)已构建成功 -> 本次启动健康, 清除崩溃 marker。
+        ProgramConfig::instance().clearCrashGuard();
+#endif
         // Uncomment these lines to debug activities
         //        Intent::openBV("BV1Da411Y7U4");  // 弹幕防遮挡 (横屏)
         //        Intent::openBV("BV1iN4y1m7J3");  // 弹幕防遮挡 (竖屏)
